@@ -1,23 +1,101 @@
-# 旅行Agent：Python个人实践
+# Travel Agent · 旅行任务编排与工具调用
 
-独立学习项目，使用**模拟业务数据**，不包含公司源码、生产接口或真实用户信息。对应简历中的Python个人实践，不代表公司项目或线上生产成果。
+基于 **FastAPI、LangChain、LangGraph 与 Pydantic** 构建的旅行助手，支持多轮需求澄清、航班查询、订单查询和异常处理。项目分别实现模型交互、流程状态与业务校验，提供可复现的执行轨迹和自动化测试。
 
-## 能力与代码位置
+独立工程实践，使用模拟航班与订单数据。模型层同时提供离线测试模式和真实模型适配模式。
 
-| 简历能力 | 实现 | 验证 |
-|---|---|---|
-| FastAPI接口 | app/main.py | 身份、请求校验、SSE测试 |
-| LangGraph状态与分支 | app/graph.py | 缺参追问、完整查询、多轮修改 |
-| LangChain模型和工具 | app/model.py、app/tools.py | 工具参数与执行轨迹 |
-| Pydantic结构校验 | app/schemas.py | 非法人数、请求字段测试 |
-| 持久化与恢复 | SqliteSaver与app/service.py | 重启保存条件、节点中断后恢复 |
-| 请求重放 | request_id与数据库唯一约束 | 同一ID重复返回，改内容报冲突 |
-| 工具错误 | 模拟超时、无结果、权限拒绝 | 不把失败表达为成功 |
-| 可演示、可测试 | scripts/demo.py、tests | 输入、状态、参数、结果完整轨迹 |
+## 功能概览
 
-## 快速开始
+| 场景 | 系统行为 |
+|---|---|
+| 需求不完整 | 提取已有条件，追问出发地、日期和人数 |
+| 多轮修改 | 更新条件并重新查询，保留其他已确认字段 |
+| 航班查询 | 校验参数，执行工具，按交通总预算筛选结果 |
+| 订单查询 | 校验服务端演示身份与订单归属，拒绝越权 |
+| 工具异常 | 区分超时、空结果和权限拒绝 |
+| 重复提交 | 相同请求ID复用已保存结果，不同内容返回冲突 |
+| 中断恢复 | 读取SQLite中的会话状态和流程检查点 |
+| 过程展示 | 输出状态变化、工具参数、工具结果与最终回答 |
 
-需要Python 3.12。PowerShell：
+## 交互示例
+
+```text
+用户：去三亚
+助手：请补充：出发地、明确日期YYYY-MM-DD、人数
+
+用户：从上海出发，2099-11-06，2人，交通总预算3000
+助手：演示航班DEMO001，2人交通总价1600元。模拟数据，不可预订。
+
+用户：改成3人
+助手：演示航班DEMO001，3人交通总价2400元。模拟数据，不可预订。
+```
+
+上述为离线模式的实际演示路径，完整输出见[执行记录](demo-output.json.txt)。固定测试使用2099日期避免随时间过期，不代表真实售票窗口。
+
+## 架构与关键设计
+
+```mermaid
+flowchart TD
+    API[FastAPI请求入口] --> AUTH[身份与请求校验]
+    AUTH --> EXTRACT[提取需求]
+    EXTRACT --> VALIDATE[校验并合并条件]
+    VALIDATE -->|缺字段| CLARIFY[追问并保存状态]
+    VALIDATE -->|条件齐全| SELECT[生成工具调用请求]
+    SELECT --> GUARD[工具范围、参数与权限检查]
+    GUARD --> TOOL[模拟业务工具]
+    TOOL --> ANSWER[组织回答]
+    EXTRACT <--> DB[SQLite流程检查点]
+    ANSWER --> OUTPUT[JSON结果与SSE事件]
+```
+
+### 模型理解与业务执行分离
+
+模型提取需求、提出工具调用并组织回答；程序负责字段校验、订单权限、工具范围和预算过滤。工具参数必须与已校验条件一致，不能由模型私自修改日期、人数或订单。
+
+对应代码：[模型适配](app/model.py)、[执行校验](app/tools.py)、[流程节点](app/graph.py)。
+
+### 显式状态与条件分支
+
+LangGraph组织 `extract → validate → clarify / query → answer` 五类节点。缺参时结束本轮，下一轮读取同一会话的条件继续处理。出行字段独立于聊天文本保存，变化时更新版本；用户身份和会话ID共同决定流程线程。
+
+### 检查点与请求重放
+
+`SqliteSaver`保存流程进度，测试覆盖重启后继续补全条件，以及查询节点开始前故障、重建服务后恢复。失败节点可能重新执行，检查点不替代外部操作的业务幂等。
+
+用户、会话和请求ID组成唯一记录。网络重试复用原请求ID；主动发起新查询使用新ID，即使文字相同也重新处理。同一ID提交不同内容返回冲突。
+
+### 可检查的执行轨迹
+
+`trace`展示节点、条件变化、工具参数和结果，便于区分需求理解、检索/工具与回答环节的问题。SSE发送处理开始、节点轨迹和最终结果；当前轨迹在流程完成后输出，不是模型逐Token流。
+
+## 技术与代码导航
+
+| 模块 | 职责 |
+|---|---|
+| [main.py](app/main.py) | FastAPI入口、请求校验和SSE |
+| [schemas.py](app/schemas.py) | Pydantic字段、类型与约束 |
+| [model.py](app/model.py) | LangChain模型集成、结构化输出和工具绑定 |
+| [graph.py](app/graph.py) | LangGraph状态、节点与条件分支 |
+| [tools.py](app/tools.py) | 模拟航班、订单及服务端校验 |
+| [service.py](app/service.py) | SQLite检查点、会话和请求重放 |
+| [test_agent.py](tests/test_agent.py) | 流程、接口、权限及恢复测试 |
+
+## 测试结果
+
+本机离线测试：**14 passed**。
+
+- 完整查询、缺参追问与多轮人数修改。
+- 非法人数、预算不满足、工具超时和空结果。
+- 本人订单、越权拒绝与跨用户会话隔离。
+- 请求重放、内容冲突及跨重启结果复用。
+- 条件持久化、查询节点中断后的检查点恢复。
+- 模型建议参数偏离、FastAPI校验与SSE输出。
+
+[验证记录](VERIFICATION.md)说明测试范围和环境。仓库提供[GitHub Actions配置](.github/workflows/tests.yml)，远程执行结果以Actions页面为准。
+
+## 本地运行
+
+需要Python 3.12。项目根目录下执行，Windows PowerShell示例：
 
 ```powershell
 python -m venv .venv
@@ -27,69 +105,40 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-打开 http://127.0.0.1:8000/docs 。`/turn`输入如下，Header设置`X-Demo-Token: demo-alice`：
+打开 `http://127.0.0.1:8000/docs`，使用请求头 `X-Demo-Token: demo-alice`。
+
+| 接口 | 用途 |
+|---|---|
+| `POST /turn` | 一轮消息、结果与轨迹 |
+| `POST /turn/events` | SSE处理事件 |
+| `GET /sessions/{session_id}` | 保存状态和待执行节点 |
+| `POST /sessions/{session_id}/resume` | 中断恢复或读取已完成状态 |
 
 ```json
 {"session_id":"s1","request_id":"r1","message":"去三亚"}
 ```
 
-第二轮仍用s1，但使用新请求ID r2：
+下一轮沿用 `session_id`，更换 `request_id`。异常示例：`去超时`、`去无航班`；订单示例：`查询订单O100`、`查询订单O200`。
 
-```json
-{"session_id":"s1","request_id":"r2","message":"从上海出发，2099-11-06，2人，交通总预算3000"}
-```
+### 模型配置
 
-第三轮r3：`改成3人`。模拟超时使用`去超时`，模拟空结果使用`去无航班`。订单示例`查询订单O100`；alice查询O200应被拒绝。
+默认离线模式使用确定性规则替身，无需密钥，用于复现测试，仅支持演示句式，不具备通用自然语言理解能力。
 
-离线模式是规则解析的**测试替身，不是语言模型**，仅支持这些明确句式；它不理解所有自然语言。2099日期是避免测试随时间过期的固定样例，不代表真实售票窗口。
-
-## 接真实模型
+真实模式通过 `ChatOpenAI.with_structured_output` 和 `bind_tools`接入支持工具调用的模型：
 
 ```powershell
 $env:MODEL_MODE='openai'
-$env:OPENAI_API_KEY='在本机填入，不提交到GitHub'
-$env:OPENAI_MODEL='你已开通且支持工具调用的模型名称'
-# 可选：你授权使用的OpenAI兼容服务
-# $env:OPENAI_BASE_URL='https://供应商地址/v1'
+$env:OPENAI_API_KEY='<本机密钥>'
+$env:OPENAI_MODEL='<已开通的模型名称>'
+# 可选：OpenAI兼容服务地址
+# $env:OPENAI_BASE_URL='https://your-provider.example/v1'
 .\.venv\Scripts\python.exe -m scripts.demo
 ```
 
-真实模式使用`ChatOpenAI.with_structured_output`提取条件、`bind_tools`提出工具调用。程序检查工具及参数后执行，并生成回答。实际调用会发送输入并产生费用；使用模拟输入。`.env.example`只是变量示例，程序通过环境变量读取，不自动加载.env。
+读取环境变量，不自动加载 `.env`。真实供应商调用和模型质量尚未纳入本次验证；Pydantic用于结构校验，不保证事实正确。
 
-## 流程
+## 当前范围与演进方向
 
-```mermaid
-flowchart TD
-    A[用户请求] --> B[模型提取需求]
-    B --> C[程序校验条件]
-    C -->|缺字段| D[追问并结束本轮]
-    C -->|齐全| E[模型建议工具调用]
-    E --> F[服务端参数与权限检查]
-    F --> G[执行模拟工具]
-    G --> H[生成回答]
-```
+当前版本聚焦读工具和单进程运行。SQLite与实例锁用于本地状态管理，尚未实现多实例协调；图完成与请求结果写入之间存在故障窗口，不提供交易级exactly-once保证。
 
-新一轮读取同一thread的条件，人数变化后重新查询。每轮trace展示节点输入变化、参数和结果。SQLite保存检查点；失败节点可能重新运行，不能承诺所有已执行工具永远不重复。测试模拟的是查询节点开始前异常，再重建服务从checkpoint继续。
-
-## 已知边界（面试时要讲清）
-
-- 不包含Java项目、ES RAG、真实退款、MCP、Outbox或RocketMQ；这些是公司/后端部分，不属于本简历的Python实践覆盖范围。
-- 单进程演示使用实例锁串行执行，避免会话更新冲突；不能直接多worker上线。重启后可读取状态，但不是多实例生产调度系统。
-- 请求ID重放只保证已保存结果的重用。图完成与请求结果写入之间崩溃仍存在重复执行窗口，不提供交易级exactly-once保证。
-- 同一消息的新请求ID会重新查询；内容相同不表示同一业务操作。
-- `X-Demo-Token`为公开演示身份，必须替换为真实认证后才可部署。默认绑定本机。
-- SSE先发送进度，再输出已完成的节点轨迹和结果，不是模型逐token流，也没有事件断线重放。
-- 真实模型结果仍可能错误；Pydantic只校验结构，不能保证事实。成功结果生成后应进一步做质量评测。
-- 本项目支持读工具，不执行真实取消、付款和退款。
-
-## GitHub上传
-
-上传app、tests、scripts、README、requirements两个文件和.github工作流；不要上传.venv、data、.env、日志或真实凭据。可以在本目录初始化Git，先检查`git status --short`再提交。项目没有放入你的电话、邮箱或简历PDF。
-
-## 官方参考
-
-- https://docs.langchain.com/oss/python/langgraph/overview
-- https://docs.langchain.com/oss/python/langgraph/persistence
-- https://reference.langchain.com/python/langchain-core/language_models/chat_models/BaseChatModel
-- https://docs.pydantic.dev/latest/
-- https://fastapi.tiangolo.com/
+演示身份需要替换为正式认证后才能对外部署。后续可扩展会话级并发控制、RAG知识服务、事件重放与真实模型评测。本项目不执行真实订票、支付或退款。
