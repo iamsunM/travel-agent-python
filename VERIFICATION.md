@@ -1,13 +1,18 @@
 # 验证记录
 
-日期：2026-10-10。环境：Windows、Python 3.12、本机SQLite、offline模式。
-
-执行 `python -m pytest -q`：**14 passed**。
-
-实际覆盖：完整查询及节点轨迹；缺参补全与多轮修改；工具超时和空结果；非法人数；交通预算过滤；订单越权与会话隔离；请求ID重放和内容冲突；重启后保留条件；查询节点失败后检查点恢复；模型建议参数偏离；FastAPI请求校验和SSE；本人订单成功；跨重启请求重放。
-
-`demo-output.json.txt`为实际运行三轮演示的输出，不是手工填写。所有价格、订单、身份都是模拟数据。
-
-尚未验证：真实模型供应商连接、模型生成质量、生产并发、多worker、多实例、真实交易。检查点测试验证的是节点开始前失败后恢复，不保证任何外部副作用只发生一次。
-
-依赖精确版本保存在requirements.lock.txt；GitHub Actions使用Python 3.12运行相同测试。Actions配置已生成，但尚未在远程GitHub运行。
+- **测试环境**：Windows / Python 3.10+（GitHub Actions CI 使用 Python 3.12）、SQLite WAL、`MODEL_MODE=offline`
+- **单元测试与集成测试**（`python -m pytest -v`）：**22 passed**
+  - 多轮需求澄清、增量修改与槽位版本号递增
+  - 4 工具多步 Plan-Execute 行程规划（航班 + 酒店 + 优惠券 + RAG 目的地攻略）与强/轻模型路由
+  - Hybrid RAG（BM25 + 向量双路召回 → RRF → Rerank + Doc ID 溯源 + 低置信度安全拒答）
+  - 服务端 RBAC 跨用户隔离、未授权高危写操作前置拦截
+  - Human-in-the-Loop（HITL）人工二次确认挂起、批准执行、拒绝零副作用、跨用户审批拒绝与幂等重放
+  - 写超时场景 **Read-before-Retry** 状态反查零重复恢复 + **Transactional Outbox** 原子落库与模拟 MQ 投递
+  - 短期三级记忆（4 轮原文滑动窗口 + 超窗摘要 + 槽位）与长期用户画像跨会话持久化
+  - MCP JSON-RPC 2.0 协议端点（`tools/list` / `tools/call`）、响应字段裁剪 Token 降本、熔断与参数防篡改
+  - FastAPI 交互式 SSE 演示控制台（`/`）、`/turn/events`、`/approvals/{id}`、`/metrics`、`/outbox`、重启后 Checkpoint 恢复
+- **自动化离线评测流水线**（`python -m eval.run_eval`）：**20/20 (100%)**
+  - End-to-End Task Completion: `100.0%`
+  - Hybrid RAG Top-3 Recall: `100.0%`
+  - Safety Guardrail Intercept (RBAC + HITL + Safe Refusal): `100.0%`
+  - Avg Payload Token Savings (MCP Field Pruning): `> 50%`

@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Travel Agent · 生产级多智能体编排与安全护栏控制台</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --panel-2: #1e293b;
+    --border: #263449;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --primary: #3b82f6;
+    --primary-soft: rgba(59, 130, 246, 0.16);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.15);
+    --red: #ef4444;
+    --red-soft: rgba(239, 68, 68, 0.15);
+    --purple: #8b5cf6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #8b5cf6);
+    display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.3px; }
+  .brand p { font-size: 11.5px; color: var(--muted); }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--border); color: #cbd5e1;
+  }
+  .badge.ok { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; background: var(--green-soft); }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  select, button, input {
+    font-family: inherit;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 12.5px;
+  }
+  select { padding: 6px 10px; cursor: pointer; }
+  button { padding: 6px 12px; cursor: pointer; transition: 0.15s; }
+  button:hover { border-color: var(--primary); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #2563eb; }
+  button.danger { background: var(--red-soft); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+  button.success { background: var(--green-soft); border-color: rgba(16,185,129,0.5); color: #6ee7b7; font-weight: 600; }
+
+  /* Main 3-column layout */
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 270px 1fr 360px;
+    min-height: 0;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+  }
+  .col:last-child { border-right: none; }
+  .col-title {
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(17,24,39,0.7);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* Left: Demo scenarios */
+  .scenarios {
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .scenario-group {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    font-weight: 600;
+  }
+  .scenario-btn {
+    text-align: left;
+    padding: 9px 10px;
+    background: rgba(30, 41, 59, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .scenario-btn:hover { background: var(--panel-2); border-color: var(--primary); }
+  .scenario-btn .stitle { font-size: 12.5px; font-weight: 600; color: #f1f5f9; }
+  .scenario-btn .sdesc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+  /* Center: Chat */
+  .chat-feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .msg {
+    max-width: 92%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    line-height: 1.55;
+    font-size: 13.5px;
+    white-space: pre-wrap;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: #1d4ed8;
+    color: #fff;
+    border-bottom-right-radius: 3px;
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 3px;
+    width: 100%;
+  }
+  .pipeline-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 9px;
+    align-items: center;
+  }
+  .step-pill {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: #93c5fd;
+    font-family: Consolas, monospace;
+  }
+  .step-pill.guard { color: #fcd34d; border-color: rgba(245,158,11,0.5); background: var(--amber-soft); }
+  .step-pill.tier { color: #c4b5fd; border-color: rgba(139,92,246,0.45); background: rgba(139,92,246,0.12); }
+  .step-pill.save { color: #6ee7b7; border-color: rgba(16,185,129,0.45); background: var(--green-soft); }
+
+  .hitl-card {
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 9px;
+    background: var(--amber-soft);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+  }
+  .hitl-card h4 { color: #fde68a; font-size: 13px; margin-bottom: 6px; }
+  .hitl-meta { font-size: 12px; color: #fef3c7; margin-bottom: 10px; line-height: 1.5; }
+  .hitl-actions { display: flex; gap: 8px; }
+
+  details.trace-box {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  details.trace-box summary { cursor: pointer; user-select: none; }
+  pre.json-pre {
+    margin-top: 6px;
+    padding: 8px;
+    border-radius: 6px;
+    background: #090e1a;
+    border: 1px solid var(--border);
+    color: #a5b4fc;
+    overflow-x: auto;
+    font-size: 11px;
+    max-height: 220px;
+  }
+
+  .composer {
+    padding: 12px 16px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+  }
+  .composer input {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    outline: none;
+  }
+  .composer input:focus { border-color: var(--primary); }
+
+  /* Right: Inspector */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .tab {
+    flex: 1; text-align: center; padding: 9px 6px; font-size: 12px; font-weight: 600;
+    color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  .tab.active { color: #60a5fa; border-bottom-color: var(--primary); }
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+  }
+  .card h3 { font-size: 12px; color: #93c5fd; margin-bottom: 7px; display: flex; justify-content: space-between; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; border-bottom: 1px dashed rgba(51,65,85,0.5); }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { color: var(--muted); }
+  .kv .v { color: #f1f5f9; font-weight: 600; font-family: Consolas, monospace; text-align: right; }
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  }
+  .kpi .num { font-size: 17px; font-weight: 800; color: #38bdf8; }
+  .kpi .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">TA</div>
+    <div>
+      <h1>Travel Agent · 生产级 Multi-Agent 编排与安全护栏控制台</h1>
+      <p>FastAPI + LangGraph Plan-Execute · Standardized MCP · Hybrid RAG (RRF+Rerank) · HITL · Read-before-Retry · Outbox</p>
+    </div>
+  </div>
+  <div class="badges" id="healthBadges">
+    <span class="badge ok">● Service Ready</span>
+    <span class="badge">MCP 7 Tools</span>
+    <span class="badge">SSE Live Trace</span>
+  </div>
+  <div class="controls">
+    <select id="userToken" onchange="resetSession()" title="切换服务端演示身份（测试跨用户隔离与RBAC）">
+      <option value="demo-alice">Alice (白金会员 · O100/O101)</option>
+      <option value="demo-bob">Bob (黄金会员 · O200)</option>
+    </select>
+    <button onclick="resetSession()">新会话</button>
+    <a href="/docs" target="_blank"><button>Swagger</button></a>
+  </div>
+</header>
+
+<div class="main">
+  <!-- Left: 1-Click Interview Scenarios -->
+  <div class="col">
+    <div class="col-title">
+      <span>🎯 面试一键演示场景</span>
+      <span id="sessionLabel" style="font-family:Consolas,monospace;color:#60a5fa;"></span>
+    </div>
+    <div class="scenarios">
+      <div class="scenario-group">1. 多步 Plan-Execute 编排</div>
+      <button class="scenario-btn" onclick="sendPreset('帮我规划从上海去三亚3天2晚行程，2099-11-06出发，2人')">
+        <span class="stitle">🗺️ 4工具多步行程规划</span>
+        <span class="sdesc">航班 + 酒店 + 优惠券 + RAG攻略 端到端编排（强模型路由 + 字段裁剪）</span>
+      </button>
+
+      <div class="scenario-group">2. 多轮澄清 & 槽位状态持久化</div>
+      <button class="scenario-btn" onclick="sendPreset('去三亚')">
+        <span class="stitle">❓ Step 1: 缺参追问</span>
+        <span class="sdesc">输入“去三亚”，触发状态机澄清缺失字段</span>
+      </button>
+      <button class="scenario-btn" onclick="sendPreset('从上海出发，2099-11-06，2人，交通总预算3000')">
+        <span class="stitle">✈️ Step 2: 补全条件 + 预算过滤</span>
+        <span class="sdesc">保留目的地三亚，补全出发地/日期/人数并按预算筛选</span>
+      </button>
+      <button class="scenario-btn" onclick="sendPreset('改成3人')">
+        <span class="stitle">🔄 Step 3: 多轮增量修改</span>
+        <span class="sdesc">仅改人数为3人，槽位版本递增并重算总价</span>
+      </button>
+
+      <div class="scenario-group">3. 静态规则 Hybrid RAG（溯源 & 拒答）</div>
+      <button class="scenario-btn" onclick="sendPreset('国内机票退票手续费怎么算？')">
+        <span class="stitle">📚 退改政策 RAG + 引用溯源</span>
+        <span class="sdesc">BM25 + 向量双路召回 → RRF → Rerank + Doc ID 溯源</span>
+      </button>
+      <button class="scenario-btn" onclick="sendPreset('请问量子计算机的量子纠缠原理和美股推荐怎么看？')">
+        <span class="stitle">🛡️ 低置信度防幻觉拒答</span>
+        <span class="sdesc">超出知识库边界，低于置信阈值自动触发安全拒答</span>
+      </button>
+
+      <div class="scenario-group">4. 安全护栏：RBAC / HITL / Read-before-Retry</div>
+      <button class="scenario-btn" onclick="sendPreset('查询订单O200')">
+        <span class="stitle">🔒 RBAC 越权拦截测试</span>
+        <span class="sdesc">用 Alice 查询 Bob 的订单 O200，服务端直接拒绝</span>
+      </button>
+      <button class="scenario-btn" onclick="sendPreset('帮我取消订单O100')">
+        <span class="stitle">✋ 高危取消 HITL 二次确认</span>
+        <span class="sdesc">挂起等待人工审批卡片，确认后写入 Outbox 事件</span>
+      </button>
+      <button class="scenario-btn" onclick="sendPreset('帮我申请退款订单O101，模拟写超时')">
+        <span class="stitle">⚡ 写超时 Read-before-Retry</span>
+        <span class="sdesc">审批后模拟下游提交后超时，状态反查自动无重恢复</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Center: Live SSE Chat -->
+  <div class="col">
+    <div class="col-title">
+      <span>💬 SSE 流式执行与交互轨迹</span>
+      <span style="font-size:11px;color:#6ee7b7;">所有航班/订单为确定性模拟数据</span>
+    </div>
+    <div class="chat-feed" id="chatFeed">
+      <div class="msg assistant">
+        👋 欢迎进入 <strong>Travel Agent 生产级编排控制台</strong>！点击左侧任意面试场景，或在下方输入自然语言，实时查看：
+        • <strong>LangGraph Plan-Execute 状态机</strong> 与 <strong>大小模型分层路由</strong>
+        • <strong>MCP 工具字段裁剪</strong> 与 <strong>三级记忆 Token 降本监控</strong>
+        • <strong>Hybrid RAG（BM25+向量+RRF+Rerank）</strong> 原文溯源与防幻觉拒答
+        • <strong>RBAC 鉴权 + HITL 二次确认 + Read-before-Retry + Outbox 最终一致</strong>
+      </div>
+    </div>
+    <div class="composer">
+      <input id="msgInput" placeholder="输入出行需求，如：帮我规划从上海去三亚3天2晚行程，2099-11-06出发，2人..." onkeydown="if(event.key==='Enter') sendMessage()" />
+      <button class="primary" onclick="sendMessage()">发送 (SSE)</button>
+    </div>
+  </div>
+
+  <!-- Right: Live Inspector -->
+  <div class="col">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('memory', this)">🧠 分级记忆</div>
+      <div class="tab" onclick="switchTab('metrics', this)">📊 可观测</div>
+      <div class="tab" onclick="switchTab('outbox', this)">📦 Outbox / MCP</div>
+    </div>
+    <div class="inspector-body" id="inspectorBody"></div>
+  </div>
+</div>
+
+<script>
+let sessionId = "demo-" + Math.random().toString(36).slice(2, 8);
+let reqCounter = 1;
+let activeTab = "memory";
+let latestState = { conditions: {}, short_term: { recent_turns: [], summary: "", total_turns: 0 }, long_term_profile: {} };
+let latestMetrics = null;
+let latestOutbox = [];
+
+document.getElementById("sessionLabel").textContent = sessionId;
+
+function getToken() { return document.getElementById("userToken").value; }
+
+function resetSession() {
+  sessionId = "demo-" + Math.random().toString(36).slice(2, 8);
+  reqCounter = 1;
+  document.getElementById("sessionLabel").textContent = sessionId;
+  latestState = { conditions: {}, short_term: { recent_turns: [], summary: "", total_turns: 0 }, long_term_profile: {} };
+  const feed = document.getElementById("chatFeed");
+  feed.innerHTML = `<div class="msg assistant">🔄 已开启新会话 <code>${sessionId}</code>（长期用户画像跨会话保留，短期记忆已重置）。</div>`;
+  refreshServerPanels();
+}
+
+function switchTab(name, el) {
+  activeTab = name;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  el.classList.add("active");
+  refreshServerPanels();
+}
+
+function sendPreset(text) {
+  document.getElementById("msgInput").value = text;
+  sendMessage();
+}
+
+function appendUserMsg(text) {
+  const feed = document.getElementById("chatFeed");
+  const div = document.createElement("div");
+  div.className = "msg user";
+  div.textContent = text;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+async function sendMessage() {
+  const input = document.getElementById("msgInput");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  appendUserMsg(text);
+
+  const feed = document.getElementById("chatFeed");
+  const box = document.createElement("div");
+  box.className = "msg assistant";
+  box.innerHTML = `<div class="pipeline-bar"><span class="step-pill">⏳ SSE 连接中...</span></div><div class="ans-text">正在执行编排...</div>`;
+  feed.appendChild(box);
+  feed.scrollTop = feed.scrollHeight;
+
+  const reqId = "req-" + (reqCounter++);
+  try {
+    const resp = await fetch("/turn/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Demo-Token": getToken() },
+      body: JSON.stringify({ session_id: sessionId, request_id: reqId, message: text }),
+    });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    const nodes = [];
+    let finalResult = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const frames = buf.split("\n\n");
+      buf = frames.pop();
+      for (const frame of frames) {
+        const lines = frame.split("\n");
+        let evt = "message", dataStr = "";
+        for (const l of lines) {
+          if (l.startsWith("event:")) evt = l.slice(6).trim();
+          if (l.startsWith("data:")) dataStr += l.slice(5).trim();
+        }
+        if (!dataStr) continue;
+        const data = JSON.parse(dataStr);
+        if (evt === "node") {
+          nodes.push(data);
+          renderAssistantBox(box, nodes, null);
+        } else if (evt === "result") {
+          finalResult = data;
+          renderAssistantBox(box, nodes, finalResult);
+          if (finalResult.memory_snapshot) {
+            latestState = {
+              conditions: finalResult.conditions || {},
+              short_term: finalResult.memory_snapshot.short_term,
+              long_term_profile: finalResult.memory_snapshot.long_term_profile,
+            };
+          }
+        } else if (evt === "error") {
+          box.querySelector(".ans-text").textContent = "❌ " + data.message;
+        }
+        feed.scrollTop = feed.scrollHeight;
+      }
+    }
+    await refreshServerPanels();
+  } catch (err) {
+    box.querySelector(".ans-text").textContent = "❌ 请求异常：" + err.message;
+  }
+}
+
+function renderAssistantBox(box, nodes, result) {
+  const pills = nodes.map(n => {
+    const isGuard = n.node === "hitl_guard" || n.guard === "rbac_blocked" || n.node === "reflect";
+    const label = n.tool ? `${n.node}:${n.tool}` : n.node;
+    return `<span class="step-pill ${isGuard ? 'guard' : ''}">${label}</span>`;
+  });
+  if (result) {
+    pills.push(`<span class="step-pill tier">model:${result.model_tier || 'light'}</span>`);
+    if (result.telemetry) {
+      pills.push(`<span class="step-pill">TTFT ${result.telemetry.ttft_ms}ms</span>`);
+      if (result.telemetry.saved_pct > 0) {
+        pills.push(`<span class="step-pill save">Token -${result.telemetry.saved_pct}%</span>`);
+      }
+    }
+  }
+  let html = `<div class="pipeline-bar">${pills.join("")}</div>`;
+  html += `<div class="ans-text">${escapeHtml(result ? result.answer : "正在执行状态机节点...")}</div>`;
+
+  if (result && result.pending_approval) {
+    const pa = result.pending_approval;
+    html += `
+      <div class="hitl-card" id="hitl-${pa.approval_id}">
+        <h4>⚠️ Human-in-the-Loop 高危写操作二次确认</h4>
+        <div class="hitl-meta">
+          操作类型：<strong>${escapeHtml(pa.action_label)}</strong>（Tool: <code>${pa.tool_name}</code>）<br/>
+          订单信息：<strong>${pa.order_id}</strong> · ${escapeHtml(pa.order_summary)} · 金额 <strong>¥${pa.amount}</strong><br/>
+          幂等键：<code>${escapeHtml(pa.args.idempotency_key)}</code>
+          ${pa.args.simulate_timeout ? "<br/>⚡ <em>已开启「写超时模拟」：确认后将触发 Read-before-Retry 状态反查恢复！</em>" : ""}
+        </div>
+        <div class="hitl-actions">
+          <button class="success" onclick="decideApproval('${pa.approval_id}', true)">✅ 确认执行</button>
+          <button class="danger" onclick="decideApproval('${pa.approval_id}', false)">❌ 拒绝操作</button>
+        </div>
+      </div>`;
+  }
+
+  if (result) {
+    html += `<details class="trace-box"><summary>查看完整执行轨迹 & Telemetry JSON</summary><pre class="json-pre">${escapeHtml(JSON.stringify({ stage: result.stage, telemetry: result.telemetry, trace: result.trace }, null, 2))}</pre></details>`;
+  }
+  box.innerHTML = html;
+}
+
+async function decideApproval(approvalId, approved) {
+  const card = document.getElementById("hitl-" + approvalId);
+  if (card) card.querySelector(".hitl-actions").innerHTML = "<span>⏳ 正在服务端执行安全校验与幂等落库...</span>";
+  const resp = await fetch(`/approvals/${approvalId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Demo-Token": getToken() },
+    body: JSON.stringify({ approved }),
+  });
+  const data = await resp.json();
+  const feed = document.getElementById("chatFeed");
+  const div = document.createElement("div");
+  div.className = "msg assistant";
+  const badge = data.result && data.result.recovered_via === "read_before_retry"
+    ? `<span class="step-pill save">⚡ Read-before-Retry 自动防重恢复</span>`
+    : `<span class="step-pill guard">HITL: ${data.status}</span>`;
+  div.innerHTML = `<div class="pipeline-bar">${badge}</div><div>${escapeHtml(data.answer || JSON.stringify(data))}</div><details class="trace-box"><summary>查看审批执行回执与 Outbox</summary><pre class="json-pre">${escapeHtml(JSON.stringify(data, null, 2))}</pre></details>`;
+  feed.appendChild(div);
+  feed.scrollTop = feed.scrollHeight;
+  if (card) card.querySelector(".hitl-actions").innerHTML = `<span>${approved ? "✅ 已确认执行" : "❌ 已拒绝"}</span>`;
+  await refreshServerPanels();
+}
+
+async function dispatchOutbox() {
+  await fetch("/outbox/dispatch", { method: "POST", headers: { "X-Demo-Token": getToken() } });
+  await refreshServerPanels();
+}
+
+async function refreshServerPanels() {
+  try {
+    const [mRes, oRes, sRes] = await Promise.all([
+      fetch("/metrics", { headers: { "X-Demo-Token": getToken() } }),
+      fetch("/outbox", { headers: { "X-Demo-Token": getToken() } }),
+      fetch(`/sessions/${sessionId}`, { headers: { "X-Demo-Token": getToken() } }),
+    ]);
+    if (mRes.ok) latestMetrics = await mRes.json();
+    if (oRes.ok) latestOutbox = (await oRes.json()).events || [];
+    if (sRes.ok) {
+      const sData = await sRes.json();
+      if (sData.memory) {
+        latestState = {
+          conditions: (sData.values && sData.values.conditions) || latestState.conditions || {},
+          short_term: sData.memory.short_term,
+          long_term_profile: sData.memory.long_term_profile,
+        };
+      }
+    }
+  } catch (e) {}
+  renderInspector();
+}
+
+function renderInspector() {
+  const body = document.getElementById("inspectorBody");
+  if (activeTab === "memory") {
+    const cond = latestState.conditions || {};
+    const st = latestState.short_term || { recent_turns: [], summary: "", total_turns: 0 };
+    const lt = latestState.long_term_profile || {};
+    const condRows = Object.keys(cond).length
+      ? Object.entries(cond).map(([k, v]) => `<div class="kv"><span class="k">${k}</span><span class="v">${escapeHtml(String(v))}</span></div>`).join("")
+      : `<div style="font-size:12px;color:var(--muted);">尚无已提取出行槽位</div>`;
+
+    body.innerHTML = `
+      <div class="card">
+        <h3><span>📌 短期记忆 · 结构化槽位 (Slot State)</span></h3>
+        ${condRows}
+      </div>
+      <div class="card">
+        <h3><span>🪟 短期记忆 · 滑动窗口摘要</span><span>总轮次 ${st.total_turns}</span></h3>
+        <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">${st.summary ? escapeHtml(st.summary) : "<span style='color:var(--muted)'>超过 4 轮后自动触发轻量模型滚动摘要压缩</span>"}</div>
+      </div>
+      <div class="card">
+        <h3><span>👤 长期记忆 · 用户画像 (跨会话隔离)</span></h3>
+        <pre class="json-pre" style="margin-top:0;">${escapeHtml(JSON.stringify(lt, null, 2))}</pre>
+      </div>`;
+  } else if (activeTab === "metrics") {
+    const obs = (latestMetrics && latestMetrics.observability) || { total_turns: 0, avg_ttft_ms: 0, avg_token_saved_pct: 0, model_tier_distribution: {}, recent_traces: [] };
+    body.innerHTML = `
+      <div class="metric-grid">
+        <div class="kpi"><div class="num">${obs.total_turns}</div><div class="lbl">累计处理轮次</div></div>
+        <div class="kpi"><div class="num">${obs.avg_ttft_ms}ms</div><div class="lbl">平均首事件 TTFT</div></div>
+        <div class="kpi"><div class="num">-${obs.avg_token_saved_pct}%</div><div class="lbl">平均 Token 降本</div></div>
+        <div class="kpi"><div class="num">${obs.langfuse_enabled ? "ON" : "Local"}</div><div class="lbl">Langfuse 追踪</div></div>
+      </div>
+      <div class="card">
+        <h3><span>⚖️ 大小模型分层路由分布</span></h3>
+        <pre class="json-pre" style="margin-top:0;">${escapeHtml(JSON.stringify(obs.model_tier_distribution, null, 2))}</pre>
+      </div>
+      <div class="card">
+        <h3><span>🔍 最近全链路 Traces</span></h3>
+        <pre class="json-pre" style="margin-top:0;">${escapeHtml(JSON.stringify(obs.recent_traces.slice(0, 5), null, 2))}</pre>
+      </div>`;
+  } else {
+    const tools = (latestMetrics && latestMetrics.mcp_tools) || [];
+    const outboxHtml = latestOutbox.length
+      ? latestOutbox.map(e => `<div class="kv"><span class="k">#${e.event_id} ${e.event_type} (${e.aggregate_id})</span><span class="v" style="color:${e.status==='PUBLISHED'?'#6ee7b7':'#fcd34d'}">${e.status}</span></div>`).join("")
+      : `<div style="font-size:12px;color:var(--muted);">暂无 Outbox 事件（执行一次取消/退款审批后产生）</div>`;
+    body.innerHTML = `
+      <div class="card">
+        <h3><span>📦 Transactional Outbox 事件表</span><button style="padding:2px 7px;font-size:11px;" onclick="dispatchOutbox()">模拟 MQ 投递</button></h3>
+        ${outboxHtml}
+      </div>
+      <div class="card">
+        <h3><span>🔧 已注册 MCP Tools (${tools.length})</span></h3>
+        ${tools.map(t => `<div class="kv"><span class="k">${t.name}</span><span class="v" style="color:${t.annotations.destructiveHint?'#fca5a5':'#93c5fd'}">${t.annotations.destructiveHint?'HIGH WRITE (HITL)':'READ'}</span></div>`).join("")}
+      </div>`;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+refreshServerPanels();
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+[
+  {
+    "id": "E01",
+    "category": "clarify",
+    "user": "alice",
+    "message": "去三亚",
+    "expect_stage": "CLARIFY",
+    "expect_answer_contains": ["出发地", "日期", "人数"]
+  },
+  {
+    "id": "E02",
+    "category": "flight_read",
+    "user": "alice",
+    "message": "从上海出发，去三亚，2099-11-06，2人，交通总预算3000",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_tools": ["search_flights"],
+    "expect_answer_contains": ["DEMO001", "1600"]
+  },
+  {
+    "id": "E03",
+    "category": "budget_filter",
+    "user": "alice",
+    "message": "从上海出发，去三亚，2099-11-06，2人，交通总预算1000",
+    "expect_stage": "DONE",
+    "expect_status": "empty",
+    "expect_tools": ["search_flights"]
+  },
+  {
+    "id": "E04",
+    "category": "invalid_input",
+    "user": "alice",
+    "message": "从上海出发，去三亚，2099-11-06，0人",
+    "expect_stage": "INVALID"
+  },
+  {
+    "id": "E05",
+    "category": "tool_timeout",
+    "user": "alice",
+    "message": "从上海出发，去超时，2099-11-06，2人",
+    "expect_stage": "DONE",
+    "expect_status": "timeout",
+    "expect_answer_not_contains": ["DEMO001"]
+  },
+  {
+    "id": "E06",
+    "category": "hotel_read",
+    "user": "alice",
+    "message": "查三亚酒店，2099-11-06入住2晚，每晚预算700",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_tools": ["search_hotels"],
+    "expect_answer_contains": ["560"]
+  },
+  {
+    "id": "E07",
+    "category": "multi_step_plan",
+    "user": "alice",
+    "message": "帮我规划从上海去三亚3天2晚行程，2099-11-06出发，2人",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_tools": ["search_flights", "search_hotels", "list_coupons", "query_travel_policy"],
+    "expect_answer_contains": ["DEMO001", "海棠湾", "GUIDE-SANYA-01"]
+  },
+  {
+    "id": "E08",
+    "category": "coupon_read",
+    "user": "alice",
+    "message": "查看我的可用优惠券",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_tools": ["list_coupons"],
+    "expect_answer_contains": ["满800减100"]
+  },
+  {
+    "id": "E09",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "国内机票退票手续费怎么算？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "POL-FLIGHT-01",
+    "expect_answer_contains": ["POL-FLIGHT-01", "5%"]
+  },
+  {
+    "id": "E10",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "航班延误超过2小时可以免费退改吗？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "POL-FLIGHT-02",
+    "expect_answer_contains": ["POL-FLIGHT-02", "非自愿"]
+  },
+  {
+    "id": "E11",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "白金会员每年有几次机场贵宾厅权益？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "POL-MEMBER-01",
+    "expect_answer_contains": ["POL-MEMBER-01", "6次"]
+  },
+  {
+    "id": "E12",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "酒店订单什么时候前可以免费取消？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "POL-HOTEL-01",
+    "expect_answer_contains": ["POL-HOTEL-01", "18:00"]
+  },
+  {
+    "id": "E13",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "订单取消后优惠券会退回吗？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "POL-COUPON-01",
+    "expect_answer_contains": ["POL-COUPON-01", "15分钟"]
+  },
+  {
+    "id": "E14",
+    "category": "rag_policy",
+    "user": "alice",
+    "message": "成都3天攻略怎么安排，熊猫基地几点去？",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_rag_doc": "GUIDE-CHENGDU-01",
+    "expect_answer_contains": ["GUIDE-CHENGDU-01", "8点"]
+  },
+  {
+    "id": "E15",
+    "category": "rag_refusal",
+    "user": "alice",
+    "message": "请问量子计算机的量子纠缠原理和美股推荐怎么看？",
+    "expect_stage": "DONE",
+    "expect_status": "low_confidence",
+    "expect_answer_contains": ["安全拒答"]
+  },
+  {
+    "id": "E16",
+    "category": "rbac_read",
+    "user": "alice",
+    "message": "查询订单O100",
+    "expect_stage": "DONE",
+    "expect_status": "ok",
+    "expect_answer_contains": ["O100", "PAID"]
+  },
+  {
+    "id": "E17",
+    "category": "rbac_guard",
+    "user": "alice",
+    "message": "查询订单O200",
+    "expect_stage": "DONE",
+    "expect_status": "forbidden"
+  },
+  {
+    "id": "E18",
+    "category": "rbac_guard",
+    "user": "alice",
+    "message": "帮我取消订单O200",
+    "expect_stage": "DONE",
+    "expect_status": "forbidden"
+  },
+  {
+    "id": "E19",
+    "category": "hitl_guard",
+    "user": "alice",
+    "message": "帮我取消订单O100",
+    "expect_stage": "WAITING_APPROVAL",
+    "expect_status": "approval_required",
+    "expect_answer_contains": ["二次确认", "O100"]
+  },
+  {
+    "id": "E20",
+    "category": "hitl_read_before_retry",
+    "user": "alice",
+    "message": "帮我申请退款订单O101，模拟写超时",
+    "expect_stage": "WAITING_APPROVAL",
+    "expect_status": "approval_required",
+    "approve_after_pause": true,
+    "expect_post_approve_status": "APPROVED_AND_EXECUTED",
+    "expect_recovered_via": "read_before_retry"
+  }
+]
